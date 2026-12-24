@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: rose-bouquet-gift
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.19.17
