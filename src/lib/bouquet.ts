@@ -393,6 +393,10 @@ export function buildBouquet(): BouquetResult {
     { c: PX(188, 602, 0.6), axis: [-0.35, -0.2, 1], R: 0.78, open: 0.7, tone: 0.3, spin: 5.0, stemOut: [0, 0, 0] },
     { c: PX(226, 276, 0.3), axis: [-0.45, 0.75, 0.9], R: 0.7, open: 0.15, tone: 0.1, spin: 1.2, stemOut: [0, 0, 0] },
     { c: PX(722, 188, 0.1), axis: [0.3, 1, 0.35], R: 0.5, open: 0.05, tone: 0.0, spin: 0.2, stemOut: [0, 0, 0] },
+    // extra blossoms filling the gaps of the composition
+    { c: PX(487, 470, 1.2), axis: [0.05, 0.26, 1], R: 0.95, open: 1, tone: 0.22, spin: 2.55, stemOut: [0, 0, 0] },
+    { c: PX(452, 652, 0.8), axis: [-0.1, -0.06, 1], R: 0.86, open: 0.9, tone: 0.45, spin: 0.75, stemOut: [0, 0, 0] },
+    { c: PX(762, 512, 1.3), axis: [0.42, 0.16, 1], R: 1.06, open: 1, tone: 0.65, spin: 3.65, stemOut: [0, 0, 0] },
   ];
 
   const bases: V3[] = [];
@@ -456,6 +460,10 @@ export function buildBouquet(): BouquetResult {
   leaf(525, 855, 64, 98, 44, 0.3);
   leaf(345, 745, -140, 85, 40, 0.4);
   leaf(640, 820, 100, 110, 46, 0.2);
+  // leaves tucked under the extra blossoms
+  leaf(548, 704, 84, 112, 46, 0.45);
+  leaf(498, 548, -118, 92, 42, 0.6);
+  leaf(792, 606, 122, 100, 44, 0.55, 0.1);
 
   // ---- ribbon: knot, wings, tails ----
   const kn = new Builder();

@@ -70,10 +70,10 @@ export default function Scene() {
     const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 100);
 
     // everything that belongs to the bouquet (flowers, ribbon, card, string)
-    // lives under `world`, so the whole bunch can be spun left / right by dragging
+    // lives under `world`, so the whole bunch can sway gently with the mouse
     const target = new THREE.Vector3(0, 0.45, 0.3);
     const world = new THREE.Group();
-    world.position.copy(target); // pivot of the spin
+    world.position.copy(target); // pivot of the sway
     const content = new THREE.Group();
     content.position.copy(target).negate();
     world.add(content);
@@ -286,23 +286,19 @@ export default function Scene() {
     const smoothPtr = new THREE.Vector2(0, 0);
     const ray = new THREE.Raycaster();
     let open = false;
+    let hintDone = false; // "Buraya tıkla" is shown only until the first click
+    let hintGone = 0;
     const onHintClick = (e: Event) => {
       e.preventDefault();
       open = true;
+      hintDone = true;
+      hintPill.style.pointerEvents = "none";
     };
     hintPill.addEventListener("click", onHintClick);
     let hovered = false;
     let hoverS = 0;
     let elapsed = 0;
-    let down: { x: number; y: number; lx: number; ly: number; id: number; drag: boolean } | null = null;
-    // bouquet spin driven by dragging (left / right, a little up / down)
-    let yaw = 0;
-    let yawVel = 0;
-    let yawTarget = 0;
-    let pitch = 0;
-    let pitchVel = 0;
-    let pitchTarget = 0;
-    let lastDrag = -10;
+    let down: { x: number; y: number; drag: boolean } | null = null;
     const toNDC = (e: PointerEvent) => {
       const r = renderer.domElement.getBoundingClientRect();
       return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -311,53 +307,46 @@ export default function Scene() {
       ray.setFromCamera(ndc, camera);
       return ray.intersectObject(card.hit, false).length > 0;
     };
-    const setCursor = (grabbing = false) => {
-      renderer.domElement.style.cursor = grabbing ? "grabbing" : open || hovered ? "pointer" : "grab";
+    const setCursor = () => {
+      renderer.domElement.style.cursor = open || hovered ? "pointer" : "default";
     };
     const onMove = (e: PointerEvent) => {
       const ndc = toNDC(e);
-      pointer.copy(ndc);
-      if (down && down.id === e.pointerId) {
-        const dx = e.clientX - down.lx;
-        const dy = e.clientY - down.ly;
-        down.lx = e.clientX;
-        down.ly = e.clientY;
-        if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.drag = true;
-        if (down.drag) {
-          yawTarget = Math.max(-1.1, Math.min(1.1, yawTarget + dx * 0.006));
-          pitchTarget = Math.max(-0.22, Math.min(0.32, pitchTarget + dy * 0.0035));
-          yawVel = Math.max(-7, Math.min(7, dx * 0.006 * 26));
-          pitchVel = Math.max(-5, Math.min(5, dy * 0.0035 * 26));
-          lastDrag = elapsed;
-        }
-      }
-      if (e.pointerType === "mouse" && !down) {
+      if (down && !down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down.drag = true;
+      // touch only tilts while the finger is down; the mouse always steers
+      if (e.pointerType === "mouse" || down) pointer.copy(ndc);
+      if (e.pointerType === "mouse") {
         hovered = !open && overCard(ndc);
         setCursor();
       }
     };
     const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, id: e.pointerId, drag: false };
-      if (e.pointerType === "mouse") setCursor(true);
+      down = { x: e.clientX, y: e.clientY, drag: false };
     };
     const onUp = (e: PointerEvent) => {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       const dragged = down.drag;
       down = null;
-      if (e.pointerType === "mouse") setCursor();
       if (dragged || moved > 10) return;
       const ndc = toNDC(e);
       if (open) {
         open = false;
       } else if (overCard(ndc)) {
         open = true;
+        hintDone = true;
+        hintPill.style.pointerEvents = "none";
       }
-      if (e.pointerType === "mouse") setCursor();
+      if (e.pointerType === "mouse") {
+        hovered = !open && overCard(ndc);
+        setCursor();
+      } else {
+        pointer.set(0, 0); // let the bouquet settle back after a touch
+      }
     };
     const onCancel = () => {
       down = null;
-      setCursor();
+      pointer.set(0, 0);
     };
     const onLeave = () => {
       if (down) return;
@@ -430,17 +419,11 @@ export default function Scene() {
       camera.lookAt(target);
       camera.updateMatrixWorld();
 
-      // bouquet spin: spring toward the dragged pose + gentle idle sway
-      if (t - lastDrag > 2.6) {
-        const decay = Math.exp(-dt * 0.85);
-        yawTarget *= decay;
-        pitchTarget *= decay;
-      }
-      yawVel += ((yawTarget - yaw) * 55 - yawVel * 8.5) * dt;
-      yaw += yawVel * dt;
-      pitchVel += ((pitchTarget - pitch) * 55 - pitchVel * 8.5) * dt;
-      pitch += pitchVel * dt;
-      world.rotation.set(pitch + Math.sin(t * 0.24) * 0.018, yaw + Math.sin(t * 0.33) * 0.055, 0);
+      // bouquet sway: a small, smooth tilt that follows the mouse + gentle idle breathing
+      const swayK = 1 - 0.8 * pe;
+      const swayYaw = (smoothPtr.x * 0.17 + Math.sin(t * 0.3) * 0.022) * swayK;
+      const swayPitch = (-smoothPtr.y * 0.055 + Math.sin(t * 0.24) * 0.012) * swayK;
+      world.rotation.set(swayPitch, swayYaw, 0);
       hoverS += ((hovered && !open ? 1 : 0) - hoverS) * Math.min(1, dt * 8);
 
       // card pose
@@ -520,11 +503,16 @@ export default function Scene() {
       const hy = Math.max(56, (-hintV.y * 0.5 + 0.5) * viewH);
       const bob = Math.sin(t * 3.2) * 7;
       const pulse = 1 + 0.05 * Math.sin(t * 4.4) + 0.07 * hoverS;
+      // once the card has been opened, the hint is gone for good
+      hintGone += ((hintDone ? 1 : 0) - hintGone) * Math.min(1, dt * 3.5);
       const hintA =
         clamp01((t - 0.9) / 0.9) *
         (1 - clamp01(pe * 3.2)) *
+        (1 - clamp01(hintGone)) *
         (0.8 + 0.2 * (0.5 + 0.5 * Math.sin(t * 3.2)));
       hint.style.opacity = hintA.toFixed(3);
+      hint.style.visibility = hintA < 0.01 ? "hidden" : "visible";
+      hintPill.style.pointerEvents = hintA > 0.15 && !hintDone ? "auto" : "none";
       hint.style.transform = `translate(-50%,-50%) translate(${hx.toFixed(1)}px, ${(hy - 48 + bob).toFixed(1)}px) scale(${pulse.toFixed(3)})`;
 
       composer.render();
