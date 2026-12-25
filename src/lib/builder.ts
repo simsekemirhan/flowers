@@ -83,6 +83,9 @@ export class Builder {
   mFlex: number[] = [];
   mIdx: number[] = [];
   vertCount = 0;
+  /** global multiplier for the glyph point density (used when a surface is
+   *  framed much closer than in the bouquet, so the grain stays fine) */
+  densityScale = 1;
 
   add(o: SurfOpts) {
     const { fn, nu, nv, rng } = o;
@@ -132,7 +135,7 @@ export class Builder {
     };
 
     // ---- glyph points ----
-    const count = Math.max(4, Math.round(total * o.density));
+    const count = Math.max(4, Math.round(total * o.density * this.densityScale));
     const off = o.offset ?? 0.02;
     const size = o.size ?? 0.085;
     for (let k = 0; k < count; k++) {

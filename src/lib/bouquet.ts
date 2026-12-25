@@ -524,6 +524,19 @@ export function buildBouquet(): BouquetResult {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Single rose (the hero blossom on its own, for the corner preview)  */
+/* ------------------------------------------------------------------ */
+export function buildRoseSolo(densityScale = 9): { builder: Builder; center: V3 } {
+  const B = new Builder();
+  B.densityScale = densityScale;
+  // identical parameters to the big top rose of the bouquet, so it is
+  // literally the same blossom the main visual is made of
+  const center: V3 = [0, 0, 0];
+  addRose(B, { center, axis: [0, 0.42, 1], R: 1.55, open: 1, tone: 0.0, seed: 100, spin: 0.4 });
+  return { builder: B, center };
+}
+
+/* ------------------------------------------------------------------ */
 /*  Falling petals (tumbling glyph petals)                             */
 /* ------------------------------------------------------------------ */
 export function buildPetalGeometry(count: number): THREE.BufferGeometry {

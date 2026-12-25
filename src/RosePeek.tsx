@@ -1,47 +1,77 @@
 import { useEffect, useRef, useState } from "react";
-import { drawBurgundyRose } from "./lib/roseArt";
-
-const FULL = 1024;
+import { createRoseStage, renderRoseSnapshot, type RoseStage } from "./lib/roseScene";
 
 export default function RosePeek() {
-  const masterRef = useRef<HTMLCanvasElement | null>(null);
   const thumbRef = useRef<HTMLCanvasElement>(null);
-  const fullRef = useRef<HTMLCanvasElement>(null);
-  const drawnFull = useRef(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<RoseStage | null>(null);
   const [open, setOpen] = useState(false);
 
-  // the big canvas is only filled the first time it is opened
-  const paintFull = () => {
-    const src = masterRef.current;
-    const cv = fullRef.current;
-    if (!src || !cv || drawnFull.current) return;
-    const g = cv.getContext("2d");
-    if (!g) return;
-    g.clearRect(0, 0, cv.width, cv.height);
-    g.drawImage(src, 0, 0, cv.width, cv.height);
-    drawnFull.current = true;
-  };
-
-  // paint the rose once (after the 3D intro has settled), then stamp it into the thumbnail
+  // the corner preview: one snapshot of the very same 3D rose
   useEffect(() => {
     const id = window.setTimeout(() => {
-      const master = drawBurgundyRose(FULL);
-      masterRef.current = master;
       const cv = thumbRef.current;
-      const g = cv?.getContext("2d");
-      if (cv && g) {
-        g.clearRect(0, 0, cv.width, cv.height);
-        g.drawImage(master, 0, 0, cv.width, cv.height);
-      }
-      paintFull();
-    }, 420);
+      if (!cv) return;
+      const snap = renderRoseSnapshot(512, 0.24, 0.05);
+      if (!snap) return;
+      const g = cv.getContext("2d");
+      if (!g) return;
+      g.clearRect(0, 0, cv.width, cv.height);
+      g.drawImage(snap, 0, 0, cv.width, cv.height);
+    }, 500);
     return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // the live rose only exists while the overlay is open
   useEffect(() => {
-    if (open) paintFull();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!open) return;
+    const host = hostRef.current;
+    if (!host) return;
+
+    let stage = stageRef.current;
+    if (!stage) {
+      try {
+        stage = createRoseStage();
+      } catch {
+        return;
+      }
+      stageRef.current = stage;
+      host.appendChild(stage.canvas);
+    }
+    const st = stage;
+    st.canvas.style.width = "100%";
+    st.canvas.style.height = "100%";
+
+    const fit = () => st.resize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(host);
+
+    const pointer = { x: 0, y: 0 };
+    const onMove = (e: PointerEvent) => {
+      const r = host.getBoundingClientRect();
+      pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+      pointer.y = -(((e.clientY - r.top) / r.height) * 2 - 1);
+    };
+    window.addEventListener("pointermove", onMove);
+
+    let raf = 0;
+    const t0 = performance.now();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const t = (performance.now() - t0) / 1000;
+      // slow sway so the bloom can be admired from both sides, plus mouse tilt
+      const yaw = Math.sin(t * 0.42) * 0.34 + pointer.x * 0.16;
+      const pitch = Math.sin(t * 0.31) * 0.08 - pointer.y * 0.08 + 0.02;
+      st.render(t, yaw, pitch);
+    };
+    loop();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("pointermove", onMove);
+    };
   }, [open]);
 
   // ESC closes the fullscreen view
@@ -54,13 +84,24 @@ export default function RosePeek() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // release the WebGL context on unmount
+  useEffect(() => {
+    return () => {
+      const st = stageRef.current;
+      if (!st) return;
+      st.dispose();
+      st.canvas.remove();
+      stageRef.current = null;
+    };
+  }, []);
+
   return (
     <>
-      {/* small burgundy rose, tucked in the bottom-left corner */}
+      {/* small rose, tucked in the bottom-left corner */}
       <button
         type="button"
-        aria-label="Bordo gülü büyüt"
-        title="Bordo gül"
+        aria-label="Gülü büyüt"
+        title="Gül"
         onClick={() => setOpen(true)}
         className="rose-thumb fixed z-50 select-none"
         style={{
@@ -80,35 +121,21 @@ export default function RosePeek() {
         </span>
       </button>
 
-      {/* fullscreen rose viewer */}
+      {/* fullscreen rose */}
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Bordo gül"
+        aria-label="Gül"
         aria-hidden={!open}
         inert={!open}
         onClick={() => setOpen(false)}
-        className={`fixed inset-0 z-[70] flex items-center justify-center transition-opacity duration-300 ${
+        className={`fixed inset-0 z-[70] overflow-hidden bg-black transition-opacity duration-300 ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
-        style={{
-          background: "radial-gradient(circle at 50% 44%, #300815 0%, #190510 52%, #060105 100%)",
-        }}
       >
-        <div className="rose-glow pointer-events-none absolute" aria-hidden />
-        <div
-          className={`relative aspect-square w-[min(88vmin,820px)] max-w-[92vw] transition-transform duration-500 ${
-            open ? "scale-100" : "scale-90"
-          }`}
-        >
-          <canvas
-            ref={fullRef}
-            width={FULL}
-            height={FULL}
-            className="rose-sway block h-full w-full"
-            style={{ filter: "drop-shadow(0 0 46px rgba(190,40,90,0.45))" }}
-          />
-        </div>
+        <div ref={hostRef} className="absolute inset-0" />
+        <div className="rose-screen-glow pointer-events-none absolute inset-0" aria-hidden />
+        <div className="rose-screen-vignette pointer-events-none absolute inset-0" aria-hidden />
         <button
           type="button"
           aria-label="Kapat"
@@ -129,7 +156,7 @@ export default function RosePeek() {
           ✕
         </button>
         <div
-          className="pointer-events-none absolute select-none text-center text-rose-100/55"
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 select-none whitespace-nowrap text-center text-rose-100/55"
           style={{
             bottom: "max(14px, env(safe-area-inset-bottom))",
             fontFamily: '"Cormorant Garamond", "Times New Roman", serif',
@@ -144,3 +171,4 @@ export default function RosePeek() {
     </>
   );
 }
+

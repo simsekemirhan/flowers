@@ -38,16 +38,6 @@ canvas {
     transform: scale(1.06);
   }
 }
-@keyframes roseSway {
-  0%,
-  100% {
-    transform: rotate(-2.6deg) scale(0.985);
-  }
-  50% {
-    transform: rotate(2.6deg) scale(1.015);
-  }
-}
-
 .rose-thumb {
   position: fixed;
   width: clamp(54px, 7vw, 86px);
@@ -116,24 +106,22 @@ canvas {
   transform: scale(1);
 }
 
-.rose-glow {
-  width: 78vmin;
-  height: 78vmin;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(205, 45, 100, 0.5), rgba(120, 15, 52, 0.22) 46%, transparent 70%);
-  filter: blur(42px);
-  animation: roseGlow 6.5s ease-in-out infinite;
+/* soft pink bloom + vignette laid over the fullscreen rose (screen blend so
+   the black webgl background stays untouched) */
+.rose-screen-glow {
+  background: radial-gradient(circle at 50% 46%, rgba(255, 60, 140, 0.16), rgba(150, 20, 70, 0.08) 42%, transparent 68%);
+  mix-blend-mode: screen;
+  animation: roseGlow 7s ease-in-out infinite;
 }
-.rose-sway {
-  animation: roseSway 9s ease-in-out infinite;
+.rose-screen-vignette {
+  background: radial-gradient(circle at 50% 46%, transparent 46%, rgba(0, 0, 0, 0.55) 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rose-thumb,
   .rose-thumb-glow,
   .rose-thumb-img,
-  .rose-glow,
-  .rose-sway {
+  .rose-screen-glow {
     animation: none !important;
   }
 }
