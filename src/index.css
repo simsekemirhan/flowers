@@ -16,3 +16,124 @@ canvas {
   outline: none;
   touch-action: none;
 }
+
+/* ---------------- bottom-left burgundy rose peek ---------------- */
+@keyframes roseFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes roseGlow {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+@keyframes roseSway {
+  0%,
+  100% {
+    transform: rotate(-2.6deg) scale(0.985);
+  }
+  50% {
+    transform: rotate(2.6deg) scale(1.015);
+  }
+}
+
+.rose-thumb {
+  position: fixed;
+  width: clamp(54px, 7vw, 86px);
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0.62;
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rose-thumb:hover,
+.rose-thumb:focus-visible {
+  opacity: 1;
+  transform: translateY(-2px) scale(1.06);
+  outline: none;
+}
+.rose-thumb-glow {
+  position: absolute;
+  inset: -26%;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(190, 35, 85, 0.55), rgba(120, 15, 50, 0.22) 50%, transparent 72%);
+  filter: blur(9px);
+  animation: roseGlow 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.rose-thumb-img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 26%;
+  background: radial-gradient(circle at 50% 46%, #2a0612 0%, #14040c 60%, #070106 100%);
+  border: 1px solid rgba(255, 140, 178, 0.4);
+  box-shadow:
+    0 0 16px rgba(170, 25, 65, 0.5),
+    inset 0 0 18px rgba(0, 0, 0, 0.55);
+  animation: roseFloat 6s ease-in-out infinite;
+}
+.rose-thumb-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: #ffd9e6;
+  background: rgba(72, 9, 32, 0.85);
+  border: 1px solid rgba(255, 150, 185, 0.6);
+  box-shadow: 0 0 12px rgba(200, 40, 95, 0.55);
+  opacity: 0;
+  transform: scale(0.7);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+  pointer-events: none;
+}
+.rose-thumb:hover .rose-thumb-badge,
+.rose-thumb:focus-visible .rose-thumb-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.rose-glow {
+  width: 78vmin;
+  height: 78vmin;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(205, 45, 100, 0.5), rgba(120, 15, 52, 0.22) 46%, transparent 70%);
+  filter: blur(42px);
+  animation: roseGlow 6.5s ease-in-out infinite;
+}
+.rose-sway {
+  animation: roseSway 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rose-thumb,
+  .rose-thumb-glow,
+  .rose-thumb-img,
+  .rose-glow,
+  .rose-sway {
+    animation: none !important;
+  }
+}
