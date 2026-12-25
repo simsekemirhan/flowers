@@ -14,4 +14,5 @@ body,
 
 canvas {
   outline: none;
+  touch-action: none;
 }

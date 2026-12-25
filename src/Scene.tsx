@@ -69,6 +69,16 @@ export default function Scene() {
     scene.background = new THREE.Color(0x000000);
     const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 100);
 
+    // everything that belongs to the bouquet (flowers, ribbon, card, string)
+    // lives under `world`, so the whole bunch can be spun left / right by dragging
+    const target = new THREE.Vector3(0, 0.45, 0.3);
+    const world = new THREE.Group();
+    world.position.copy(target); // pivot of the spin
+    const content = new THREE.Group();
+    content.position.copy(target).negate();
+    world.add(content);
+    scene.add(world);
+
     /* ---------------- shared uniforms ---------------- */
     const atlas = makeGlyphAtlas();
     const sprites = makeSpriteAtlas();
@@ -101,7 +111,7 @@ export default function Scene() {
     bouquetMesh.frustumCulled = false;
     const bouquetPoints = new THREE.Points(builder.pointsGeometry(), pointsMat);
     bouquetPoints.frustumCulled = false;
-    scene.add(bouquetMesh, bouquetPoints);
+    content.add(bouquetMesh, bouquetPoints);
 
     /* ---------------- falling petals ---------------- */
     const petalMat = new THREE.ShaderMaterial({
@@ -140,10 +150,11 @@ export default function Scene() {
       side: THREE.DoubleSide,
     });
     const card = createCard(haloMat);
-    scene.add(card.root);
+    content.add(card.root);
 
+    const REST_SCALE = 1.14;
     const restCenter = new THREE.Vector3(...PX(730, 1048, 1.25));
-    const restQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, -0.16, -0.46));
+    const restQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, -0.14, -0.3));
     const restPos = restCenter
       .clone()
       .sub(new THREE.Vector3(CARD_W / 2, 0, 0).applyQuaternion(restQ));
@@ -157,7 +168,7 @@ export default function Scene() {
     const strMat = new THREE.LineBasicMaterial({ color: 0xffd9ee, transparent: true, opacity: 0.85 });
     const string = new THREE.Line(strGeo, strMat);
     string.frustumCulled = false;
-    scene.add(string);
+    content.add(string);
     const anchor = new THREE.Vector3(...PX(610, 962, 1.0));
 
     // burst
@@ -184,6 +195,52 @@ export default function Scene() {
     burst.renderOrder = 20;
     scene.add(burst);
 
+    /* ---------------- "tap here" hint ---------------- */
+    const hint = document.createElement("div");
+    hint.style.cssText = [
+      "position:absolute",
+      "left:0",
+      "top:0",
+      "pointer-events:none",
+      "user-select:none",
+      "z-index:40",
+      "display:flex",
+      "flex-direction:column",
+      "align-items:center",
+      "gap:1px",
+      "opacity:0",
+      "will-change:transform,opacity",
+    ].join(";");
+    const hintPill = document.createElement("div");
+    hintPill.textContent = "\u2728 Buraya t\u0131kla \u2728";
+    hintPill.style.cssText = [
+      'font-family:"Cormorant Garamond","Times New Roman",serif',
+      "font-weight:600",
+      "font-size:clamp(14px, 1.7vw, 21px)",
+      "letter-spacing:0.05em",
+      "line-height:1.1",
+      "color:#fff",
+      "padding:7px 17px",
+      "border-radius:999px",
+      "white-space:nowrap",
+      "pointer-events:auto",
+      "cursor:pointer",
+      "background:rgba(48,2,26,0.62)",
+      "border:1.5px solid rgba(255,150,205,0.95)",
+      "box-shadow:0 0 20px rgba(255,60,150,0.6), inset 0 0 14px rgba(255,90,175,0.35)",
+      "text-shadow:0 0 10px rgba(255,130,195,0.95)",
+    ].join(";");
+    const hintArrow = document.createElement("div");
+    hintArrow.textContent = "\u25BC";
+    hintArrow.style.cssText = [
+      "font-size:17px",
+      "line-height:1",
+      "color:#ffd0e8",
+      "text-shadow:0 0 12px rgba(255,60,150,0.95)",
+    ].join(";");
+    hint.append(hintPill, hintArrow);
+    mount.appendChild(hint);
+
     /* ---------------- post-processing ---------------- */
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: coarse ? 2 : 4 });
     const composer = new EffectComposer(renderer, rt);
@@ -194,12 +251,15 @@ export default function Scene() {
     composer.addPass(new OutputPass());
 
     /* ---------------- sizing ---------------- */
-    const target = new THREE.Vector3(0, 0.45, 0.3);
     let dist = 24;
     let aspect = 1;
+    let viewW = 1;
+    let viewH = 1;
     const resize = () => {
       const w = mount.clientWidth || window.innerWidth;
       const h = mount.clientHeight || window.innerHeight;
+      viewW = w;
+      viewH = h;
       aspect = w / h;
       renderer.setSize(w, h, false);
       composer.setSize(w, h);
@@ -226,7 +286,23 @@ export default function Scene() {
     const smoothPtr = new THREE.Vector2(0, 0);
     const ray = new THREE.Raycaster();
     let open = false;
-    let down: { x: number; y: number } | null = null;
+    const onHintClick = (e: Event) => {
+      e.preventDefault();
+      open = true;
+    };
+    hintPill.addEventListener("click", onHintClick);
+    let hovered = false;
+    let hoverS = 0;
+    let elapsed = 0;
+    let down: { x: number; y: number; lx: number; ly: number; id: number; drag: boolean } | null = null;
+    // bouquet spin driven by dragging (left / right, a little up / down)
+    let yaw = 0;
+    let yawVel = 0;
+    let yawTarget = 0;
+    let pitch = 0;
+    let pitchVel = 0;
+    let pitchTarget = 0;
+    let lastDrag = -10;
     const toNDC = (e: PointerEvent) => {
       const r = renderer.domElement.getBoundingClientRect();
       return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -235,32 +311,66 @@ export default function Scene() {
       ray.setFromCamera(ndc, camera);
       return ray.intersectObject(card.hit, false).length > 0;
     };
+    const setCursor = (grabbing = false) => {
+      renderer.domElement.style.cursor = grabbing ? "grabbing" : open || hovered ? "pointer" : "grab";
+    };
     const onMove = (e: PointerEvent) => {
       const ndc = toNDC(e);
       pointer.copy(ndc);
-      if (e.pointerType === "mouse") {
-        renderer.domElement.style.cursor = open || overCard(ndc) ? "pointer" : "default";
+      if (down && down.id === e.pointerId) {
+        const dx = e.clientX - down.lx;
+        const dy = e.clientY - down.ly;
+        down.lx = e.clientX;
+        down.ly = e.clientY;
+        if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.drag = true;
+        if (down.drag) {
+          yawTarget = Math.max(-1.1, Math.min(1.1, yawTarget + dx * 0.006));
+          pitchTarget = Math.max(-0.22, Math.min(0.32, pitchTarget + dy * 0.0035));
+          yawVel = Math.max(-7, Math.min(7, dx * 0.006 * 26));
+          pitchVel = Math.max(-5, Math.min(5, dy * 0.0035 * 26));
+          lastDrag = elapsed;
+        }
+      }
+      if (e.pointerType === "mouse" && !down) {
+        hovered = !open && overCard(ndc);
+        setCursor();
       }
     };
     const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY };
+      down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, id: e.pointerId, drag: false };
+      if (e.pointerType === "mouse") setCursor(true);
     };
     const onUp = (e: PointerEvent) => {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      const dragged = down.drag;
       down = null;
-      if (moved > 10) return;
+      if (e.pointerType === "mouse") setCursor();
+      if (dragged || moved > 10) return;
       const ndc = toNDC(e);
       if (open) {
         open = false;
       } else if (overCard(ndc)) {
         open = true;
       }
+      if (e.pointerType === "mouse") setCursor();
+    };
+    const onCancel = () => {
+      down = null;
+      setCursor();
+    };
+    const onLeave = () => {
+      if (down) return;
+      hovered = false;
+      pointer.set(0, 0);
+      setCursor();
     };
     const cv = renderer.domElement;
     cv.addEventListener("pointermove", onMove);
     cv.addEventListener("pointerdown", onDown);
     cv.addEventListener("pointerup", onUp);
+    cv.addEventListener("pointercancel", onCancel);
+    cv.addEventListener("pointerleave", onLeave);
 
     /* ---------------- animation ---------------- */
     const clock = new THREE.Clock();
@@ -271,13 +381,17 @@ export default function Scene() {
     const tmpV = new THREE.Vector3();
     const fwd = new THREE.Vector3();
     const qOpen = new THREE.Quaternion();
+    const qOpenTmp = new THREE.Quaternion();
     const qSwing = new THREE.Quaternion();
+    const qInv = new THREE.Quaternion();
+    const swingQ = new THREE.Quaternion();
     const euler = new THREE.Euler();
     const posOpen = new THREE.Vector3();
     const eyeW = new THREE.Vector3();
+    const hintV = new THREE.Vector3();
+    const worldV = new THREE.Vector3();
     const posAttr = strGeo.getAttribute("position") as THREE.BufferAttribute;
     let raf = 0;
-    let elapsed = 0;
 
     const frame = () => {
       raf = requestAnimationFrame(frame);
@@ -316,6 +430,19 @@ export default function Scene() {
       camera.lookAt(target);
       camera.updateMatrixWorld();
 
+      // bouquet spin: spring toward the dragged pose + gentle idle sway
+      if (t - lastDrag > 2.6) {
+        const decay = Math.exp(-dt * 0.85);
+        yawTarget *= decay;
+        pitchTarget *= decay;
+      }
+      yawVel += ((yawTarget - yaw) * 55 - yawVel * 8.5) * dt;
+      yaw += yawVel * dt;
+      pitchVel += ((pitchTarget - pitch) * 55 - pitchVel * 8.5) * dt;
+      pitch += pitchVel * dt;
+      world.rotation.set(pitch + Math.sin(t * 0.24) * 0.018, yaw + Math.sin(t * 0.33) * 0.055, 0);
+      hoverS += ((hovered && !open ? 1 : 0) - hoverS) * Math.min(1, dt * 8);
+
       // card pose
       const D0 = d * 0.5;
       const hV = 2 * D0 * TAN;
@@ -324,6 +451,11 @@ export default function Scene() {
       camera.getWorldDirection(fwd);
       posOpen.copy(camera.position).addScaledVector(fwd, D0);
       qOpen.copy(camera.quaternion);
+      // the card lives inside the rotatable bouquet, so bring the camera-facing
+      // pose back into that local (rotating) space
+      qInv.copy(world.quaternion).invert();
+      posOpen.sub(target).applyQuaternion(qInv).add(target);
+      qOpen.premultiply(qInv);
 
       const root = card.root;
       const idle = 1 - pe;
@@ -334,32 +466,39 @@ export default function Scene() {
       );
       qSwing.setFromEuler(euler);
       const swing = Math.sin(Math.PI * clamp01(p));
-      const swingQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, swing * 0.55, -swing * 0.25));
-      root.quaternion.copy(restQ).multiply(qSwing).slerp(qOpen.clone().multiply(swingQ), pe);
+      euler.set(0, swing * 0.55, -swing * 0.25);
+      swingQ.setFromEuler(euler);
+      qOpenTmp.copy(qOpen).multiply(swingQ);
+      root.quaternion.copy(restQ).multiply(qSwing).slerp(qOpenTmp, pe);
       // keep hinge-origin consistent with the rest pose while swaying
-      tmpV.copy(restCenter).sub(new THREE.Vector3(CARD_W / 2, 0, 0).applyQuaternion(restQ));
-      tmpV.y += Math.sin(t * 1.5) * 0.04 * idle;
+      tmpV.copy(restPos);
+      tmpV.y += Math.sin(t * 1.5) * 0.04 * idle + 0.05 * hoverS * idle;
       root.position.lerpVectors(tmpV, posOpen, pe);
       root.position.y += Math.sin(Math.PI * clamp01(p)) * 0.5 * s * 0.3;
-      root.scale.setScalar(1 + (s - 1) * pe);
+      root.scale.setScalar((REST_SCALE + (s - REST_SCALE) * pe) * (1 + 0.07 * hoverS * idle));
       card.cover.rotation.y = -3.07 * c;
       const rc = 0.1 + 0.9 * ce;
       card.rightMat.color.setScalar(rc);
 
       // halo (hint at rest, pink light when open)
-      const haloS = 3.0 + 2.2 * ce;
+      const haloS = 3.3 + 2.2 * ce + 0.5 * hoverS * idle;
       card.halo.scale.set(haloS * (1 + 0.5 * ce), haloS * (1 - 0.1 * ce), 1);
       card.halo.position.x = CARD_W / 2 - CARD_W * 0.5 * ce;
-      haloUniforms.uOpen.value = 0.1 + 0.07 * Math.sin(t * 2.2) + 0.3 * ce;
+      haloUniforms.uOpen.value = 0.16 + 0.06 * Math.sin(t * 2.2) + 0.3 * ce + 0.08 * hoverS * idle;
 
-      // burst
+      // refresh world matrices so the world-space burst / projection use the new pose
+      world.updateMatrixWorld(true);
+
+      // burst (its points live in world space, so use the card's world position)
       burstUniforms.uOpen.value = ce;
-      burstUniforms.uOrigin.value.copy(root.position);
+      root.getWorldPosition(worldV);
+      burstUniforms.uOrigin.value.copy(worldV);
       burstUniforms.uHalf.value.set(CARD_W * root.scale.x, CARD_H * root.scale.x * 0.5);
       burstUniforms.uK.value = root.scale.x;
 
-      // string
+      // string (both ends live inside `content`)
       card.eyelet.getWorldPosition(eyeW);
+      eyeW.sub(target).applyQuaternion(qInv).add(target);
       strMat.opacity = 0.85 * (1 - pe);
       string.visible = pe < 0.98;
       for (let i = 0; i < STR; i++) {
@@ -373,6 +512,21 @@ export default function Scene() {
       }
       posAttr.needsUpdate = true;
 
+      // "Buraya tıkla" hint: floats above the card, follows it on screen
+      hintV.set(CARD_W * 0.5, CARD_H * 0.42, 0);
+      card.root.localToWorld(hintV);
+      hintV.project(camera);
+      const hx = Math.min(viewW - 92, Math.max(92, (hintV.x * 0.5 + 0.5) * viewW));
+      const hy = Math.max(56, (-hintV.y * 0.5 + 0.5) * viewH);
+      const bob = Math.sin(t * 3.2) * 7;
+      const pulse = 1 + 0.05 * Math.sin(t * 4.4) + 0.07 * hoverS;
+      const hintA =
+        clamp01((t - 0.9) / 0.9) *
+        (1 - clamp01(pe * 3.2)) *
+        (0.8 + 0.2 * (0.5 + 0.5 * Math.sin(t * 3.2)));
+      hint.style.opacity = hintA.toFixed(3);
+      hint.style.transform = `translate(-50%,-50%) translate(${hx.toFixed(1)}px, ${(hy - 48 + bob).toFixed(1)}px) scale(${pulse.toFixed(3)})`;
+
       composer.render();
     };
     frame();
@@ -384,6 +538,10 @@ export default function Scene() {
       cv.removeEventListener("pointermove", onMove);
       cv.removeEventListener("pointerdown", onDown);
       cv.removeEventListener("pointerup", onUp);
+      cv.removeEventListener("pointercancel", onCancel);
+      cv.removeEventListener("pointerleave", onLeave);
+      hint.remove();
+      hintPill.removeEventListener("click", onHintClick);
       card.dispose();
       composer.dispose();
       rt.dispose();
@@ -399,5 +557,5 @@ export default function Scene() {
     };
   }, []);
 
-  return <div ref={mountRef} className="fixed inset-0 bg-black" style={{ touchAction: "manipulation" }} />;
+  return <div ref={mountRef} className="fixed inset-0 bg-black" style={{ touchAction: "none" }} />;
 }
