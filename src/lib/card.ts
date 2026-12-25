@@ -227,6 +227,8 @@ export interface CardObj {
   cover: THREE.Group;
   hit: THREE.Mesh;
   rightMat: THREE.MeshBasicMaterial;
+  /** every textured material of the card (used to fade it in) */
+  materials: THREE.MeshBasicMaterial[];
   halo: THREE.Mesh;
   eyelet: THREE.Object3D;
   dispose: () => void;
@@ -271,20 +273,24 @@ export function createCard(haloMat: THREE.ShaderMaterial): CardObj {
   const root = new THREE.Group();
 
   const rightMat = mat(tIR);
+  const frontMat = mat(tFront);
+  const innerMat = mat(tIL);
+  const backMat = mat(tBack);
+  const materials = [frontMat, innerMat, rightMat, backMat];
   const basePage = new THREE.Mesh(plane, rightMat);
   basePage.position.set(CARD_W / 2, 0, 0);
   root.add(basePage);
 
-  const back = new THREE.Mesh(plane, mat(tBack));
+  const back = new THREE.Mesh(plane, backMat);
   back.position.set(CARD_W / 2, 0, -0.008);
   back.rotation.y = Math.PI;
   root.add(back);
 
   const cover = new THREE.Group();
-  const front = new THREE.Mesh(plane, mat(tFront));
+  const front = new THREE.Mesh(plane, frontMat);
   front.position.set(CARD_W / 2, 0, 0.008);
   cover.add(front);
-  const inner = new THREE.Mesh(plane, mat(tIL));
+  const inner = new THREE.Mesh(plane, innerMat);
   inner.position.set(CARD_W / 2, 0, 0.004);
   inner.rotation.y = Math.PI;
   cover.add(inner);
@@ -326,11 +332,13 @@ export function createCard(haloMat: THREE.ShaderMaterial): CardObj {
     cover,
     hit,
     rightMat,
+    materials,
     halo,
     eyelet,
     dispose: () => {
       plane.dispose();
       [tFront, tIL, tIR, tBack].forEach((t) => t.dispose());
+      materials.forEach((m) => m.dispose());
     },
   };
 }

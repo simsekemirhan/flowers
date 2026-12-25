@@ -1,11 +1,13 @@
 import Scene from "./Scene";
 import RosePeek from "./RosePeek";
+import MusicPlayer from "./MusicPlayer";
 
 export default function App() {
   return (
     <main className="fixed inset-0 overflow-hidden bg-black">
       <Scene />
       <RosePeek />
+      <MusicPlayer />
       <div
         className="pointer-events-none fixed z-50 select-none text-white"
         style={{

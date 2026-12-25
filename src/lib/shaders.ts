@@ -36,6 +36,7 @@ attribute vec3 aPivot;
 attribute float aFlex;
 uniform float uScale;
 uniform float uDim;
+uniform float uColor;
 uniform float uBias;
 varying vec3 vColor;
 varying float vGlyph;
@@ -52,7 +53,10 @@ void main() {
   float sweep2 = pow(0.5 + 0.5 * sin(p.x * -0.5 + p.y * 0.8 - uTime * 0.8 + 2.0), 14.0);
   vec3 col = aColor * tw;
   col += (sweep + sweep2 * 0.8) * (0.25 + 0.45 * aColor);
-  vColor = col * uDim;
+  // intro: starts as a pale silvery shimmer and slowly warms into full colour
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  vec3 pale = vec3(lum) * vec3(0.86, 0.92, 1.0);
+  vColor = mix(pale, col, uColor) * uDim;
   // glyph flicker: some letters keep swapping
   float rate = step(0.62, fract(aSeed * 7.31)) * (0.4 + fract(aSeed * 3.7) * 1.4);
   vGlyph = mod(aGlyph + floor(uTime * rate + aSeed * 10.0) * 7.0, 64.0);
@@ -81,10 +85,13 @@ attribute vec3 aColor;
 attribute vec3 aPivot;
 attribute float aFlex;
 uniform float uDim;
+uniform float uColor;
 varying vec3 vColor;
 void main() {
   vec3 p = deform(position, aPivot, aFlex);
-  vColor = aColor * uDim;
+  float lum = dot(aColor, vec3(0.299, 0.587, 0.114));
+  vec3 pale = vec3(lum) * vec3(0.86, 0.92, 1.0);
+  vColor = mix(pale, aColor, uColor) * uDim;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `;

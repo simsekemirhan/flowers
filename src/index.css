@@ -117,11 +117,47 @@ canvas {
   background: radial-gradient(circle at 50% 46%, transparent 46%, rgba(0, 0, 0, 0.55) 100%);
 }
 
+/* ---------------- music toggle (top-right) ---------------- */
+@keyframes musicPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 10px rgba(255, 70, 150, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(255, 70, 150, 0.95);
+  }
+}
+.music-toggle {
+  width: 38px;
+  height: 38px;
+  color: #ffd9e6;
+  background: rgba(72, 9, 32, 0.55);
+  border: 1px solid rgba(255, 150, 185, 0.55);
+  box-shadow: 0 0 14px rgba(200, 40, 95, 0.4);
+  opacity: 0.7;
+  cursor: pointer;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.music-toggle:hover,
+.music-toggle:focus-visible {
+  opacity: 1;
+  transform: scale(1.08);
+  outline: none;
+}
+.music-toggle-wait {
+  opacity: 0.95;
+  animation: musicPulse 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rose-thumb,
   .rose-thumb-glow,
   .rose-thumb-img,
-  .rose-screen-glow {
+  .rose-screen-glow,
+  .music-toggle-wait {
     animation: none !important;
   }
 }

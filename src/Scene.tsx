@@ -34,6 +34,9 @@ import { CARD_H, CARD_W, createCard } from "./lib/card";
 THREE.ColorManagement.enabled = false;
 
 const BLOOM = Number(new URLSearchParams(window.location.search).get('bloom') ?? 0.5);
+const INTRO_DUR = 5.6; // saniye: buketin karanlıktan çıkıp renklenmesi
+const CARD_FADE_DELAY = 0.3;
+const CARD_FADE_DUR = 2.6;
 const FOV = 32;
 const TAN = Math.tan((FOV / 2) * (Math.PI / 180));
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -86,6 +89,7 @@ export default function Scene() {
       uTime: { value: 0 },
       uScale: { value: 1000 },
       uDim: { value: 0 },
+      uColor: { value: 0 },
       uBias: { value: 0.001 },
       uAtlas: { value: atlas },
     };
@@ -101,7 +105,7 @@ export default function Scene() {
     const meshMat = new THREE.ShaderMaterial({
       vertexShader: meshVert,
       fragmentShader: meshFrag,
-      uniforms: { uTime: U.uTime, uDim: U.uDim },
+      uniforms: { uTime: U.uTime, uDim: U.uDim, uColor: U.uColor },
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: 1,
@@ -399,10 +403,13 @@ export default function Scene() {
       const pe = ease(clamp01(p));
       const ce = ease(clamp01(c));
 
-      // intro
-      const intro = ease(clamp01(t / 1.4));
-      const introZoom = ease(clamp01(t / 3.2));
+      // intro: buket ~5-6 saniyede karanlıktan çıkıp yavaşça renklenir
+      const intro = ease(clamp01(t / INTRO_DUR));
+      const introZoom = ease(clamp01(t / INTRO_DUR));
+      const colorIn = ease(clamp01((t - 0.6) / (INTRO_DUR - 0.6)));
+      const cardFade = ease(clamp01((t - CARD_FADE_DELAY) / CARD_FADE_DUR));
       U.uDim.value = intro * (1 - 0.88 * pe);
+      U.uColor.value = colorIn;
       bloom.strength = BLOOM * ((0.85 + 0.35 * (1 - introZoom)) + 0.05 * ce);
 
       // camera
@@ -460,14 +467,15 @@ export default function Scene() {
       root.position.y += Math.sin(Math.PI * clamp01(p)) * 0.5 * s * 0.3;
       root.scale.setScalar((REST_SCALE + (s - REST_SCALE) * pe) * (1 + 0.07 * hoverS * idle));
       card.cover.rotation.y = -3.07 * c;
-      const rc = 0.1 + 0.9 * ce;
-      card.rightMat.color.setScalar(rc);
+      const rc = (0.1 + 0.9 * ce) * cardFade;
+      for (const m of card.materials) m.color.setScalar(m === card.rightMat ? rc : cardFade);
 
       // halo (hint at rest, pink light when open)
       const haloS = 3.3 + 2.2 * ce + 0.5 * hoverS * idle;
       card.halo.scale.set(haloS * (1 + 0.5 * ce), haloS * (1 - 0.1 * ce), 1);
       card.halo.position.x = CARD_W / 2 - CARD_W * 0.5 * ce;
-      haloUniforms.uOpen.value = 0.16 + 0.06 * Math.sin(t * 2.2) + 0.3 * ce + 0.08 * hoverS * idle;
+      haloUniforms.uOpen.value =
+        (0.16 + 0.06 * Math.sin(t * 2.2) + 0.3 * ce + 0.08 * hoverS * idle) * cardFade;
 
       // refresh world matrices so the world-space burst / projection use the new pose
       world.updateMatrixWorld(true);
@@ -482,7 +490,7 @@ export default function Scene() {
       // string (both ends live inside `content`)
       card.eyelet.getWorldPosition(eyeW);
       eyeW.sub(target).applyQuaternion(qInv).add(target);
-      strMat.opacity = 0.85 * (1 - pe);
+      strMat.opacity = 0.85 * (1 - pe) * cardFade;
       string.visible = pe < 0.98;
       for (let i = 0; i < STR; i++) {
         const k = i / (STR - 1);
@@ -506,7 +514,7 @@ export default function Scene() {
       // once the card has been opened, the hint is gone for good
       hintGone += ((hintDone ? 1 : 0) - hintGone) * Math.min(1, dt * 3.5);
       const hintA =
-        clamp01((t - 0.9) / 0.9) *
+        clamp01((t - 2.6) / 1.0) *
         (1 - clamp01(pe * 3.2)) *
         (1 - clamp01(hintGone)) *
         (0.8 + 0.2 * (0.5 + 0.5 * Math.sin(t * 3.2)));
